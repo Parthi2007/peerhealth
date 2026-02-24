@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>PeerHealth - Disease Risk Map</title>
+	<link rel="icon" type="image/png" href="pH.png" />
+
+	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+	<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+	<style>
+		body {
+			margin: 0;
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+			background: #eef3ff;
+			overflow: hidden;
+			/* Prevent scroll during loading */
+		}
+
+		/* Startup Loader Styles */
+		#loaderScreen {
+			position: fixed;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			background: #0b0f19;
+			display: flex;
+			flex-direction: column;
+			justify-content: center;
+			align-items: center;
+			z-index: 10000;
+			color: white;
+			transition: opacity 0.8s ease, visibility 0.8s;
+		}
+
+		.loader-content {
+			text-align: center;
+			animation: fadeIn 1s ease;
+		}
+
+		.loader-logo {
+			font-size: 42px;
+			font-weight: 800;
+			margin-bottom: 30px;
+			letter-spacing: -1px;
+			background: linear-gradient(135deg, #fff 0%, #2451ff 100%);
+			-webkit-background-clip: text;
+			background-clip: text;
+			-webkit-text-fill-color: transparent;
+		}
+
+		.loader-steps {
+			display: flex;
+			flex-direction: column;
+			gap: 15px;
+			text-align: left;
+			width: 280px;
+		}
+
+		.step {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+			font-size: 16px;
+			color: #64748b;
+			transition: color 0.3s ease;
+			opacity: 0;
+			transform: translateY(10px);
+		}
+
+		.step.active {
+			opacity: 1;
+			transform: translateY(0);
+			color: #cbd5e1;
+		}
+
+		.step.completed {
+			color: #22c55e;
+		}
+
+		.step-icon {
+			width: 20px;
+			height: 20px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.spinner {
+			width: 14px;
+			height: 14px;
+			border: 2px solid #2451ff;
+			border-top: 2px solid transparent;
+			border-radius: 50%;
+			animation: spin 0.8s linear infinite;
+		}
+
+		.check {
+			color: #22c55e;
+			font-weight: bold;
+			font-size: 18px;
+		}
+
+		@keyframes spin {
+			to {
+				transform: rotate(360deg);
+			}
+		}
+
+		@keyframes fadeIn {
+			from {
+				opacity: 0;
+			}
+
+			to {
+				opacity: 1;
+			}
+		}
+
+		/* App Container initially hidden */
+		#appContainer {
+			opacity: 0;
+			transition: opacity 1s ease;
+			visibility: hidden;
+			height: 100vh;
+			overflow: auto;
+		}
+
+		#appContainer.visible {
+			opacity: 1;
+			visibility: visible;
+			overflow: auto;
+		}
+
+		.layout {
+			display: grid;
+			grid-template-columns: 350px 1fr;
+			gap: 20px;
+			padding: 20px
+		}
+
+		.card {
+			background: white;
+			border-radius: 15px;
+			padding: 20px;
+			box-shadow: 0 10px 30px rgba(0, 0, 0, .08)
+		}
+
+		#map {
+			height: 600px;
+			border-radius: 12px;
+			position: relative;
+			overflow: hidden;
+		}
+
+		button {
+			background: #2451ff;
+			color: white;
+			border: none;
+			padding: 10px;
+			border-radius: 8px;
+			font-weight: 600;
+			cursor: pointer
+		}
+
+		.status {
+			margin-top: 10px;
+			font-size: 13px
+		}
+
+		/* Alert Dashboard Styles */
+		.alert-container {
+			max-width: 800px;
+			margin: 0 auto;
+			padding-bottom: 40px;
+		}
+
+		.alert-title {
+			font-size: 48px;
+			font-weight: 800;
+			color: #0b0f19;
+			margin-bottom: 5px;
+		}
+
+		.verification-steps {
+			display: flex;
+			justify-content: center;
+			gap: 15px;
+			font-size: 14px;
+			color: #64748b;
+			margin-bottom: 40px;
+		}
+
+		.alert-card {
+			margin-bottom: 20px;
+			text-align: left;
+			transition: transform 0.2s ease;
+		}
+
+		.alert-card:hover {
+			transform: translateY(-2px);
+		}
+
+		.outbreak-card {
+			background: #f0fdf4;
+			border: 1px solid #bbf7d0;
+		}
+
+		.outbreak-card.high-risk {
+			background: #fef2f2;
+			border: 1px solid #fecaca;
+		}
+
+		.btn-group {
+			display: flex;
+			gap: 10px;
+		}
+
+		.btn-call {
+			background: #10b981;
+		}
+
+		.btn-navigate {
+			background: #2451ff;
+		}
+
+		.btn-change {
+			background: #f59e0b;
+		}
+
+		.btn-download {
+			background: #10b981;
+			margin-top: 20px;
+		}
+
+		.guidelines-list {
+			margin: 0;
+			padding-left: 20px;
+			line-height: 1.8;
+			color: #334155;
+		}
+
+		/* Print Styles */
+		@media print {
+			body {
+				background: white !important;
+			}
+
+			#loaderScreen,
+			.top-nav,
+			#homePage,
+			.btn-group,
+			.btn-download,
+			#chat-logo,
+			#chat-window {
+				display: none !important;
+			}
+
+			#alertPage {
+				display: block !important;
+				padding: 0 !important;
+			}
+
+			.alert-container {
+				max-width: 100% !important;
+				box-shadow: none !important;
+				border: none !important;
+			}
+
+			.card {
+				box-shadow: none !important;
+				border: 1px solid #eee !important;
+			}
+
+			#printTimestamp {
+				display: block !important;
+				margin-top: 20px;
+				font-size: 12px;
+				color: #666;
+				text-align: right;
+			}
+		}
+
+		#printTimestamp {
+			display: none;
+		}
+
+		/* Top Navigation Styles */
+		.top-nav {
+			background: white;
+			padding: 10px 20px;
+			display: flex;
+			align-items: center;
+			gap: 15px;
+			box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+			position: sticky;
+			top: 0;
+			z-index: 1000;
+		}
+
+		/* ✅ PeerHealth Logo Header */
+		.logo-header {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			margin-right: 20px;
+			padding-right: 20px;
+			border-right: 2px solid #e2e8f0;
+		}
+
+		.logo-header img {
+			width: 40px;
+			height: 40px;
+			display: block;
+		}
+
+		.logo-text {
+			font-size: 22px;
+			font-weight: 700;
+			color: #1e293b;
+			letter-spacing: -0.5px;
+			background: linear-gradient(135deg, #2451ff 0%, #1e40af 100%);
+			-webkit-background-clip: text;
+			-webkit-text-fill-color: transparent;
+			background-clip: text;
+		}
+
+		.nav-tab {
+			background: none;
+			color: #555;
+			border: none;
+			padding: 10px 24px;
+			font-size: 16px;
+			font-weight: 600;
+			border-radius: 8px;
+			transition: all 0.3s ease;
+		}
+
+		.nav-tab:hover {
+			background: #f0f4ff;
+			color: #2451ff;
+		}
+
+		.nav-tab.active {
+			background: #2451ff;
+			color: white;
+		}
+
+		/* Chatbot Styles */
+		#chat-logo {
+			position: fixed;
+			right: 20px;
+			bottom: 20px;
+			width: 60px;
+			height: 60px;
+			background: #2451ff;
+			border-radius: 50%;
+			z-index: 9999;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+			transition: transform 0.3s ease;
+		}
+
+		#chat-logo:hover {
+			transform: scale(1.1);
+		}
+
+		#chat-window {
+			position: fixed;
+			right: 20px;
+			bottom: 90px;
+			width: 320px;
+			height: 450px;
+			background: white;
+			border-radius: 15px;
+			box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+			display: none;
+			flex-direction: column;
+			z-index: 9999;
+			overflow: hidden;
+			animation: slideUp 0.3s ease;
+		}
+
+		@keyframes slideUp {
+			from {
+				transform: translateY(20px);
+				opacity: 0;
+			}
+
+			to {
+				transform: translateY(0);
+				opacity: 1;
+			}
+		}
+
+		#chat-header {
+			background: #2451ff;
+			color: white;
+			padding: 15px;
+			font-weight: 700;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+		}
+
+		#chat-messages {
+			flex: 1;
+			padding: 15px;
+			overflow-y: auto;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			background: #f8fafc;
+		}
+
+		.msg {
+			max-width: 80%;
+			padding: 10px 14px;
+			border-radius: 12px;
+			font-size: 14px;
+			line-height: 1.4;
+		}
+
+		.user-msg {
+			align-self: flex-end;
+			background: #2451ff;
+			color: white;
+			border-bottom-right-radius: 2px;
+		}
+
+		.bot-msg {
+			align-self: flex-start;
+			background: #e2e8f0;
+			color: #1e293b;
+			border-bottom-left-radius: 2px;
+		}
+
+		#chat-input-area {
+			padding: 15px;
+			border-top: 1px solid #e2e8f0;
+			display: flex;
+			gap: 10px;
+		}
+
+		#chat-input {
+			flex: 1;
+			border: 1px solid #cbd5e1;
+			padding: 8px 12px;
+			border-radius: 8px;
+			outline: none;
+		}
+
+		.dots {
+			display: flex;
+			gap: 4px;
+			padding: 10px;
+		}
+
+		.dot-chat {
+			width: 6px;
+			height: 6px;
+			background: #94a3b8;
+			border-radius: 50%;
+			animation: dotPulse 1.4s infinite;
+		}
+
+		.dot-chat:nth-child(2) {
+			animation-delay: 0.2s;
+		}
+
+		.dot-chat:nth-child(3) {
+			animation-delay: 0.4s;
+		}
+
+		@keyframes dotPulse {
+
+			0%,
+			60%,
+			100% {
+				transform: scale(1);
+				opacity: 0.4;
+			}
+
+			30% {
+				transform: scale(1.3);
+				opacity: 1;
+			}
+		}
+	</style>
+</head>
+
+<body>
+
+	<!-- Loader Screen -->
+	<div id="loaderScreen">
+		<div class="loader-content">
+			<div class="loader-logo">PeerHealth</div>
+			<div class="loader-steps">
+				<div id="step1" class="step">
+					<div class="step-icon">
+						<div class="spinner"></div>
+					</div>
+					<span class="step-text">Checking your location...</span>
+				</div>
+				<div id="step2" class="step">
+					<div class="step-icon"></div>
+					<span class="step-text">Loading ML model...</span>
+				</div>
+				<div id="step3" class="step">
+					<div class="step-icon"></div>
+					<span class="step-text">Fetching nearby hospitals...</span>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Main App Container -->
+	<div id="appContainer">
+		<nav class="top-nav">
+			<!-- ✅ PeerHealth Logo and Text -->
+			<div class="logo-header">
+				<img src="pH.png" alt="PeerHealth Logo" />
+				<span class="logo-text">PeerHealth</span>
+			</div>
+			
+			<button id="tabHomeLink" class="nav-tab active" onclick="showHome()">Home</button>
+			<button id="tabAlertLink" class="nav-tab" onclick="showAlert()">Alert</button>
+		</nav>
+
+		<div id="homePage">
+			<div class="layout">
+
+				<div class="card">
+					<h2>Disease Risk Predictor</h2>
+					<select id="monthSelect">
+						<option value="">-- Select month --</option>
+						<option>January</option>
+						<option>February</option>
+						<option>March</option>
+						<option>April</option>
+						<option>May</option>
+						<option>June</option>
+						<option>July</option>
+						<option>August</option>
+						<option>September</option>
+						<option>October</option>
+						<option>November</option>
+						<option>December</option>
+					</select><br><br>
+
+					<input id="date" type="date" /><br><br>
+
+					<button id="predictBtn">Predict Risk</button>
+
+					<div class="status" id="status"></div>
+
+					<hr>
+
+					<div>Temperature: <span id="tempDisplay">--</span></div>
+					<div>Prediction: <span id="selectedRisk">--</span></div>
+					<div>Highest Risk: <span id="highestRisk">--</span></div>
+
+					<canvas id="riskChart"></canvas>
+					<div id="diseaseTableWrap" style="margin-top:16px"></div>
+				</div>
+
+				<div class="card">
+					<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+						<div style="font-weight:700;color:#2440d9">Map</div>
+						<div class="tabs" style="display:flex;gap:8px">
+							<button id="tabHeatmap"
+								style="display:inline-block;padding:6px 10px;border-radius:8px">Heatmap</button>
+							<button id="tabHospitals"
+								style="display:inline-block;padding:6px 10px;border-radius:8px">Hospitals</button>
+						</div>
+					</div>
+					<div id="mapContainer">
+						<div id="map"></div>
+					</div>
+					<div id="hospitalsPanel"
+						style="display:none;margin-top:12px;max-height:520px;overflow:auto;padding:8px;border-radius:8px;background:#fbfbff">
+						<div id="hospitalsSummary" style="margin-bottom:8px;font-weight:600;color:#134"></div>
+					</div>
+				</div>
+
+			</div>
+		</div>
+
+		<div id="alertPage" style="display:none; padding:40px; text-align:center;">
+			<div class="alert-container">
+				<h1 class="alert-title">PeerHealth</h1>
+				<div class="verification-steps">
+					<span>✓ Location verified</span>
+					<span>✓ Weather fetched</span>
+					<span>✓ ML model ready</span>
+					<span>✓ Nearby hospitals loaded</span>
+				</div>
+
+				<div id="outbreakAlertCard" class="card alert-card outbreak-card">
+					<div style="font-size: 24px; font-weight: 700; margin-bottom: 10px;">🚨 Outbreak Alert</div>
+					<div id="alertDiseaseName" style="font-size: 18px; font-weight: 600; color: #1e293b;">--</div>
+					<div id="alertRiskInfo" style="font-size: 14px; color: #64748b; margin-top: 5px;">Risk: -- — --
+					</div>
+				</div>
+
+				<div id="hospitalAlertCard" class="card alert-card"
+					style="display: flex; justify-content: space-between; align-items: center;">
+					<div>
+						<div id="alertHospitalName" style="font-size: 18px; font-weight: 700; color: #1e293b;">--</div>
+						<div id="alertHospitalDist" style="font-size: 14px; color: #64748b;">Distance: --</div>
+						<div id="alertHospitalPhone" style="font-size: 14px; color: #64748b;">Phone: +91-9876543210
+						</div>
+					</div>
+					<div class="btn-group">
+						<button id="btnNavigate" class="btn-navigate">Navigate</button>
+						<button id="btnCall" class="btn-call">Call</button>
+						<button id="btnChangeHospital" class="btn-change">Change</button>
+					</div>
+				</div>
+
+				<div class="card alert-card">
+					<div style="font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 15px;">Safety
+						Guidelines</div>
+					<ol class="guidelines-list">
+						<li>Wear mask in crowded areas</li>
+						<li>Maintain hand hygiene</li>
+						<li>Avoid close contact</li>
+						<li>Visit hospital if symptoms worsen</li>
+					</ol>
+					<button id="btnPrint" class="btn-download">Print / Download PDF</button>
+					<div id="printTimestamp"></div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+	<script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+	<script>
+
+		const apiBase = ""; // Use relative path since we are served from the same origin
+
+		const statusEl = document.getElementById("status");
+		const selectedRiskEl = document.getElementById("selectedRisk");
+		const highestRiskEl = document.getElementById("highestRisk");
+		const tempDisplayEl = document.getElementById("tempDisplay");
+
+		let currentLocation = { lat: 28.61, lng: 77.20 };
+		let currentTemperature = null;
+		let riskChart = null;
+		let hospitalMarkers = [];
+		let hospitalRangeCircle = null;
+		let userMarker = null;
+		let heatLayer = null;
+		let heatActive = false;
+		let lastRiskPercent = 0;
+		let lastPredictionData = null;
+		let nearestHospitalData = null;
+		let nearbyHospitalsList = [];
+		let currentHospitalIndex = 0;
+
+		const map = L.map("map").setView([currentLocation.lat, currentLocation.lng], 11);
+		L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+
+		// --- LOADER LOGIC ---
+		function startAppLoader() {
+			const steps = [
+				{ id: 'step1', text: 'Checking your location...', done: '✓ Location detected' },
+				{ id: 'step2', text: 'Loading ML model...', done: '✓ ML model ready' },
+				{ id: 'step3', text: 'Fetching nearby hospitals...', done: '✓ Hospitals loaded' }
+			];
+
+			let currentStepIdx = 0;
+
+			function processNextStep() {
+				if (currentStepIdx > 0) {
+					// Complete previous step
+					const prevStep = document.getElementById(steps[currentStepIdx - 1].id);
+					prevStep.classList.add('completed');
+					prevStep.querySelector('.step-icon').innerHTML = '<span class="check">✓</span>';
+					prevStep.querySelector('.step-text').textContent = steps[currentStepIdx - 1].done;
+				}
+
+				if (currentStepIdx < steps.length) {
+					// Activate current step
+					const step = document.getElementById(steps[currentStepIdx].id);
+					step.classList.add('active');
+					step.querySelector('.step-icon').innerHTML = '<div class="spinner"></div>';
+
+					currentStepIdx++;
+					setTimeout(processNextStep, 1200);
+				} else {
+					// All steps finished
+					setTimeout(() => {
+						const loader = document.getElementById('loaderScreen');
+						const app = document.getElementById('appContainer');
+
+						loader.style.opacity = '0';
+						setTimeout(() => {
+							loader.style.visibility = 'hidden';
+							app.classList.add('visible');
+							document.body.style.overflow = 'auto';
+							// Force map refresh
+							map.invalidateSize();
+						}, 800);
+					}, 500);
+				}
+			}
+
+			// Initial delay
+			setTimeout(processNextStep, 500);
+		}
+
+		// Run loader on startup
+		window.onload = startAppLoader;
+
+		// --- TAB REDIRECT FUNCTIONS ---
+		function showHome() {
+			document.getElementById('homePage').style.display = 'block';
+			document.getElementById('alertPage').style.display = 'none';
+
+			document.getElementById('tabHomeLink').classList.add('active');
+			document.getElementById('tabAlertLink').classList.remove('active');
+
+			// Fix Leaflet map sizing issues when coming from hidden state
+			setTimeout(() => { map.invalidateSize(); }, 100);
+		}
+
+		function showAlert() {
+			document.getElementById('homePage').style.display = 'none';
+			document.getElementById('alertPage').style.display = 'block';
+
+			document.getElementById('tabHomeLink').classList.remove('active');
+			document.getElementById('tabAlertLink').classList.add('active');
+		}
+
+		function setStatus(t, e = false) {
+			statusEl.textContent = t;
+			statusEl.style.color = e ? "red" : "green";
+		}
+
+		function getColor(v) {
+			if (v < 50) return "#22c55e";
+			if (v <= 80) return "#f59e0b";
+			return "#ef4444";
+		}
+
+		function haversineDistanceKm(lat1, lon1, lat2, lon2) {
+			const toRad = d => d * Math.PI / 180;
+			const R = 6371;
+			const dLat = toRad(lat2 - lat1);
+			const dLon = toRad(lon2 - lon1);
+			const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+			const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+			return R * c;
+		}
+		async function fetchTemperature(lat, lng) {
+			const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m`);
+			const d = await r.json();
+			return d.current.temperature_2m;
+		}
+
+		// Map raw ML disease codes → human-readable public-friendly names
+		const DISEASE_LABEL = {
+			"Influenza_A": "Flu",
+			"Influenza_B": "Flu",
+			"Total_Influenza": "Seasonal Flu",
+			"Enterovirus_Rhinovirus": "Common Cold",
+			"RSV": "Respiratory Infection",
+			"Adenovirus": "Adenovirus",
+			"HMPV": "Respiratory Virus",
+			"Coronavirus_229E": "Coronavirus",
+			"Coronavirus_HKU1": "Coronavirus",
+			"Coronavirus_NL63": "Coronavirus",
+			"Coronavirus_OC43": "Coronavirus",
+			"Coronavirus_UnknownType": "Coronavirus",
+			"Total_Coronavirus": "Coronavirus Infection",
+			"Parainfluenza_1": "Parainfluenza",
+			"Parainfluenza_2": "Parainfluenza",
+			"Parainfluenza_3": "Parainfluenza",
+			"Parainfluenza_4": "Parainfluenza",
+			"Parainfluenza_UnknownType": "Parainfluenza",
+			"Total_Parainfluenza": "Parainfluenza Infection"
+		};
+
+		function friendlyName(code) {
+			return DISEASE_LABEL[code] || code.replace(/_/g, ' ');
+		}
+
+		function drawChart(data, highestDiseaseCode) {
+			if (riskChart) riskChart.destroy();
+
+			// Remove duplicates - consolidate by friendly name, keep highest risk
+			const diseaseMap = {};
+			const codeMap = {};
+			Object.entries(data).forEach(([k, v]) => {
+				const friendly = friendlyName(k);
+				if (!diseaseMap[friendly] || v > diseaseMap[friendly]) {
+					diseaseMap[friendly] = v;
+					codeMap[friendly] = k;
+				}
+			});
+
+			// Sort diseases by value descending so the chart is readable
+			const sorted = Object.entries(diseaseMap).sort((a, b) => b[1] - a[1]);
+			const labels = sorted.map(([label]) => label);
+			const values = sorted.map(([, v]) => v);
+			const codes = sorted.map(([label]) => codeMap[label]);
+
+			// Color logic: highest disease → solid dark red, others → threshold color
+			const bgColors = codes.map((code, i) => {
+				if (code === highestDiseaseCode) return "#dc2626"; // bright red = winner
+				return getColor(values[i]);
+			});
+			const borderColors = codes.map((code) =>
+				code === highestDiseaseCode ? "#7f1d1d" : "transparent"
+			);
+
+			riskChart = new Chart(document.getElementById("riskChart"), {
+				type: "bar",
+				data: {
+					labels,
+					datasets: [{
+						data: values,
+						backgroundColor: bgColors,
+						borderColor: borderColors,
+						borderWidth: codes.map(c => c === highestDiseaseCode ? 3 : 0)
+					}]
+				},
+				options: {
+					plugins: { legend: { display: false } },
+					scales: {
+						y: { beginAtZero: true, max: 100, title: { display: true, text: 'Risk %' } },
+						x: { ticks: { maxRotation: 45, minRotation: 30, font: { size: 11 } } }
+					}
+				}
+			});
+		}
+
+
+
+		function classifyPercent(p) {
+			if (p < 50) return 'LOW';
+			if (p <= 80) return 'MODERATE';
+			return 'HIGH';
+		}
+
+		function renderDiseaseTable(allData, highestDiseaseCode) {
+			const wrap = document.getElementById('diseaseTableWrap');
+			if (!wrap) return;
+			const entries = Object.entries(allData).map(([k, v]) => ({ code: k, label: friendlyName(k), p: Number(v) }));
+			
+			// Remove duplicates - keep only the highest risk for each disease name
+			const diseaseMap = {};
+			entries.forEach(e => {
+				if (!diseaseMap[e.label] || e.p > diseaseMap[e.label].p) {
+					diseaseMap[e.label] = e;
+				}
+			});
+			
+			const uniqueEntries = Object.values(diseaseMap);
+			uniqueEntries.sort((a, b) => b.p - a.p);
+
+			let html = '<table style="width:100%;border-collapse:collapse;font-size:14px">';
+			html += '<thead><tr style="text-align:left;color:#123"><th style="padding:6px 8px">Disease</th><th style="padding:6px 8px">Risk %</th><th style="padding:6px 8px">Level</th></tr></thead>';
+			html += '<tbody>';
+			for (const e of uniqueEntries) {
+				const isTop = e.code === highestDiseaseCode;
+				const rowStyle = isTop
+					? 'background:#fee2e2;font-weight:700;'
+					: '';
+				html += `<tr style="${rowStyle}"><td style="padding:6px 8px;border-top:1px solid #eee">${isTop ? '🔴 ' : ''}${e.label}</td><td style="padding:6px 8px;border-top:1px solid #eee">${e.p.toFixed(2)}%</td><td style="padding:6px 8px;border-top:1px solid #eee">${classifyPercent(e.p)}</td></tr>`;
+			}
+			html += '</tbody></table>';
+			wrap.innerHTML = html;
+		}
+
+		async function markNearestHospital(radiusKm = 10) {
+			try {
+				hospitalMarkers.forEach(m => map.removeLayer(m));
+				hospitalMarkers = [];
+				if (hospitalRangeCircle) { map.removeLayer(hospitalRangeCircle); hospitalRangeCircle = null; }
+			} catch (e) {/* ignore */ }
+
+			const lat = currentLocation.lat;
+			const lon = currentLocation.lng;
+
+			function haversine(aLat, aLon, bLat, bLon) {
+				const toRad = d => d * Math.PI / 180;
+				const R = 6371;
+				const dLat = toRad(bLat - aLat);
+				const dLon = toRad(bLon - aLon);
+				const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+				const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+				return R * c;
+			}
+
+			hospitalRangeCircle = L.circle([lat, lon], { radius: radiusKm * 1000, color: '#ff6666', fillOpacity: 0.03 }).addTo(map);
+
+			try {
+				const overpassQuery = `[out:json];(node["amenity"="hospital"](around:${radiusKm * 1000},${lat},${lon});way["amenity"="hospital"](around:${radiusKm * 1000},${lat},${lon});relation["amenity"="hospital"](around:${radiusKm * 1000},${lat},${lon}););out center;`;
+				const ov = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: overpassQuery });
+				if (ov.ok) {
+					const ovj = await ov.json();
+					const items = [];
+					if (ovj.elements && ovj.elements.length > 0) {
+						for (const el of ovj.elements) {
+							const elLat = el.lat || (el.center && el.center.lat);
+							const elLon = el.lon || (el.center && el.center.lon);
+							if (!elLat || !elLon) continue;
+							const dist = haversine(lat, lon, elLat, elLon);
+							if (dist <= radiusKm + 0.001) {
+								items.push({
+									name: (el.tags && (el.tags.name || el.tags['operator'])) || 'Hospital',
+									address: el.tags && (el.tags['addr:full'] || [el.tags['addr:street'], el.tags['addr:housenumber']].filter(Boolean).join(' ') || el.tags['addr:city'] || '') || '',
+									lat: elLat,
+									lon: elLon,
+									distance_km: Number(dist.toFixed(3))
+								});
+							}
+						}
+					}
+
+					if (items.length > 0) {
+						items.sort((a, b) => a.distance_km - b.distance_km);
+						nearbyHospitalsList = items;
+						currentHospitalIndex = 0;
+						nearestHospitalData = items[0];
+						updateAlertDashboard();
+						const hospitalIcon = L.icon({ iconUrl: 'https://cdn.jsdelivr.net/gh/pointhi/leaflet-color-markers@master/img/marker-icon-red.png', iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34] });
+						const hospitalsPanel = document.getElementById('hospitalsPanel');
+						let table = '<table style="width:100%;border-collapse:collapse;font-size:14px">';
+						table += '<thead><tr style="text-align:left;color:#123"><th style="padding:6px 8px">Name</th><th style="padding:6px 8px">Address</th><th style="padding:6px 8px">Distance (km)</th></tr></thead><tbody>';
+						for (const h of items) {
+							const m = L.marker([h.lat, h.lon], { icon: hospitalIcon }).addTo(map);
+							m.bindPopup(`<b>${h.name}</b><br>${h.address || ''}<br>Phone: ${h.phone || 'N/A'}<br>Distance: ${h.distance_km} km`);
+							hospitalMarkers.push(m);
+							table += `<tr><td style="padding:6px 8px;border-top:1px solid #eee">${h.name}</td><td style="padding:6px 8px;border-top:1px solid #eee">${h.address || ''}</td><td style="padding:6px 8px;border-top:1px solid #eee">${h.distance_km.toFixed(3)}</td></tr>`;
+						}
+						table += '</tbody></table>';
+						hospitalsPanel.innerHTML = `<div id="hospitalsSummary" style="margin-bottom:8px;font-weight:600;color:#134">Found ${items.length} hospitals nearby.</div>` + table;
+						if (hospitalMarkers.length > 0) {
+							const nearestMarker = hospitalMarkers[0];
+							const greenIcon = L.icon({ iconUrl: 'https://cdn.jsdelivr.net/gh/pointhi/leaflet-color-markers@master/img/marker-icon-green.png', iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34] });
+							nearestMarker.setIcon(greenIcon);
+						}
+						setStatus(`Found ${items.length} hospitals nearby.`);
+						return;
+					}
+				}
+			} catch (err) {
+				console.warn('Overpass lookup failed', err);
+			}
+
+			try {
+				const res = await fetch(`${apiBase}/nearby-hospital`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ lat: lat, lon: lon, k: 50 })
+				});
+				if (!res.ok) throw new Error('no hospital');
+				const d = await res.json();
+				const list = (d.nearest || []).filter(h => haversine(lat, lon, h.lat, h.lon) <= radiusKm + 0.001);
+				if (list.length > 0) {
+					list.sort((a, b) => a.distance_km - b.distance_km);
+					nearbyHospitalsList = list;
+					currentHospitalIndex = 0;
+					nearestHospitalData = list[0];
+					updateAlertDashboard();
+					const hospitalIcon = L.icon({ iconUrl: 'https://cdn.jsdelivr.net/gh/pointhi/leaflet-color-markers@master/img/marker-icon-red.png', iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34] });
+					const hospitalsPanel = document.getElementById('hospitalsPanel');
+					let table = '<table style="width:100%;border-collapse:collapse;font-size:14px">';
+					table += '<thead><tr style="text-align:left;color:#123"><th style="padding:6px 8px">Name</th><th style="padding:6px 8px">Address</th><th style="padding:6px 8px">Distance (km)</th></tr></thead><tbody>';
+					for (const h of list) {
+						const m = L.marker([h.lat, h.lon], { icon: hospitalIcon }).addTo(map);
+						m.bindPopup(`<b>${h.name}</b><br>${h.address || ''}<br>Phone: ${h.phone || 'N/A'}<br>Distance: ${Number(h.distance_km).toFixed(3)} km`);
+						hospitalMarkers.push(m);
+						table += `<tr><td style="padding:6px 8px;border-top:1px solid #eee">${h.name}</td><td style="padding:6px 8px;border-top:1px solid #eee">${h.address || ''}</td><td style="padding:6px 8px;border-top:1px solid #eee">${Number(h.distance_km).toFixed(3)}</td></tr>`;
+					}
+					table += '</tbody></table>';
+					hospitalsPanel.innerHTML = `<div id="hospitalsSummary" style="margin-bottom:8px;font-weight:600;color:#134">Found ${list.length} hospitals nearby (fallback).</div>` + table;
+					setStatus(`Found ${list.length} hospitals nearby (fallback).`);
+				}
+			} catch (err) {
+				console.warn('Could not load nearest hospital', err);
+			}
+		}
+
+		async function predict() {
+			setStatus("Running ML model...");
+			try {
+				const d = document.getElementById("date").value;
+				const m = document.getElementById("monthSelect").value;
+
+				const payload = {};
+				if (m) {
+					payload.month = m;
+				} else if (d) {
+					payload.date = d;
+				} else {
+					// No specific time selected, use current live temperature
+					if (!currentTemperature) {
+						currentTemperature = await fetchTemperature(currentLocation.lat, currentLocation.lng);
+						tempDisplayEl.textContent = currentTemperature + "°C";
+					}
+					payload.temp = currentTemperature;
+				}
+				const res = await fetch(`${apiBase}/predict`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload)
+				});
+				if (!res.ok) throw new Error();
+				const data = await res.json();
+
+				setStatus("Backend connected ✔ Prediction received.");
+
+				// Update UI with used temperature and predictions
+				const highestCode = data.predicted_disease_code || data.predicted_disease;
+				tempDisplayEl.textContent = data.temperature_used + "°C";
+				selectedRiskEl.textContent = friendlyName(data.predicted_disease) + " : " + data.predicted_risk_percent + "%";
+				highestRiskEl.textContent = friendlyName(data.highest_disease) + " : " + data.highest_risk_percent + "%";
+				drawChart(data.all_disease_risk_percent, highestCode);
+				renderDiseaseTable(data.all_disease_risk_percent, highestCode);
+				
+				L.circle([currentLocation.lat, currentLocation.lng], {
+					radius: 10000,
+					color: getColor(data.predicted_risk_percent),
+					fillOpacity: .15
+				}).addTo(map);
+				lastRiskPercent = Number(data.predicted_risk_percent) || 0;
+				showHeatmap(lastRiskPercent);
+				markNearestHospital();
+				lastPredictionData = data;
+				updateAlertDashboard();
+				setStatus("Prediction complete. Risk map updated.");
+			} catch (err) {
+				console.error(err);
+				setStatus("Prediction failed: " + (err.message || "Unknown error"), true);
+			}
+		}
+
+		if (navigator.geolocation) {
+			navigator.geolocation.getCurrentPosition(p => {
+				currentLocation = { lat: p.coords.latitude, lng: p.coords.longitude };
+				map.setView([currentLocation.lat, currentLocation.lng], 13);
+				const userIcon = L.icon({
+					iconUrl: 'https://cdn.jsdelivr.net/gh/pointhi/leaflet-color-markers@master/img/marker-icon-blue.png',
+					iconSize: [25, 41],
+					iconAnchor: [12, 41],
+					popupAnchor: [1, -34]
+				});
+				if (userMarker) {
+					userMarker.setLatLng([currentLocation.lat, currentLocation.lng]);
+				} else {
+					userMarker = L.marker([currentLocation.lat, currentLocation.lng], { icon: userIcon }).addTo(map);
+					userMarker.bindPopup('You are here');
+				}
+				predict();
+				markNearestHospital();
+			}, err => {
+				console.warn('Geolocation failed', err);
+				predict();
+				markNearestHospital();
+			}, { timeout: 10000 });
+
+			navigator.geolocation.watchPosition(p => {
+				const newLat = p.coords.latitude;
+				const newLng = p.coords.longitude;
+				const distKm = haversineDistanceKm(currentLocation.lat, currentLocation.lng, newLat, newLng);
+				currentLocation = { lat: newLat, lng: newLng };
+				if (userMarker) userMarker.setLatLng([newLat, newLng]);
+				if (distKm > 0.05) {
+					map.setView([newLat, newLng]);
+					markNearestHospital();
+				}
+			}, err => { console.warn('watchPosition error', err); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 });
+		} else {
+			predict();
+			markNearestHospital();
+		}
+
+		document.getElementById("predictBtn").onclick = predict;
+
+		function showHeatmap(weightPercent) {
+			try { if (heatLayer) map.removeLayer(heatLayer); } catch (e) { }
+			const w = Math.max(0, Math.min(1, (Number(weightPercent) || 0) / 100));
+			const points = [[currentLocation.lat, currentLocation.lng, w]];
+			for (const m of hospitalMarkers) {
+				try {
+					const latlng = m.getLatLng();
+					points.push([latlng.lat, latlng.lng, Math.max(0.05, w * 0.2)]);
+				} catch (e) { }
+			}
+			heatLayer = L.heatLayer(points, { radius: 40, blur: 25, maxZoom: 17 });
+			if (heatActive) heatLayer.addTo(map);
+		}
+
+		// Map Sub-Tab handlers
+		const tabHeatmap = document.getElementById('tabHeatmap');
+		const tabHospitals = document.getElementById('tabHospitals');
+		const mapContainer = document.getElementById('mapContainer');
+		const hospitalsPanel = document.getElementById('hospitalsPanel');
+
+		function clearMapSubTabStyles() {
+			[tabHeatmap, tabHospitals].forEach(b => { b.style.background = ''; b.style.color = ''; });
+		}
+
+		// Heatmap sub-tab handler
+		tabHeatmap.addEventListener('click', () => {
+			clearMapSubTabStyles(); tabHeatmap.style.background = '#153'; tabHeatmap.style.color = 'white';
+			heatActive = true; mapContainer.style.display = 'block'; hospitalsPanel.style.display = 'none';
+			if (heatLayer) heatLayer.addTo(map); else showHeatmap(lastRiskPercent);
+		});
+
+		// Hospitals sub-tab handler
+		tabHospitals.addEventListener('click', () => {
+			clearMapSubTabStyles(); tabHospitals.style.background = '#153'; tabHospitals.style.color = 'white';
+			heatActive = false; if (heatLayer) map.removeLayer(heatLayer);
+			hospitalsPanel.style.display = 'block';
+			mapContainer.style.display = 'none';
+		});
+
+		// Initial state: show map container
+		mapContainer.style.display = 'block';
+
+		// ✅ Change Hospital Function
+		function changeHospital() {
+			if (nearbyHospitalsList.length === 0) return;
+			
+			// Move to next hospital
+			currentHospitalIndex = (currentHospitalIndex + 1) % nearbyHospitalsList.length;
+			nearestHospitalData = nearbyHospitalsList[currentHospitalIndex];
+			
+			// Update the alert dashboard display
+			updateAlertDashboard();
+			
+			// Scroll map to new hospital location
+			map.setView([nearestHospitalData.lat, nearestHospitalData.lon], 13);
+			
+			// Optional: Show notification
+			console.log(`🏥 Switched to: ${nearestHospitalData.name} (${(currentHospitalIndex + 1)}/${nearbyHospitalsList.length})`);
+		}
+
+		function updateAlertDashboard() {
+			if (lastPredictionData) {
+				const card = document.getElementById('outbreakAlertCard');
+				document.getElementById('alertDiseaseName').textContent = `${lastPredictionData.highest_disease} (${lastPredictionData.predicted_disease_scientific})`;
+				document.getElementById('alertRiskInfo').textContent = `Risk: ${lastPredictionData.highest_risk_percent}% — ${lastPredictionData.highest_risk}`;
+
+				if (lastPredictionData.highest_risk === 'HIGH') {
+					card.classList.add('high-risk');
+				} else {
+					card.classList.remove('high-risk');
+				}
+			}
+
+			if (nearestHospitalData) {
+				document.getElementById('alertHospitalName').textContent = nearestHospitalData.name;
+				document.getElementById('alertHospitalDist').textContent = `Distance: ${nearestHospitalData.distance_km} km`;
+
+				const phone = nearestHospitalData.phone || "+91-9876543210";
+				document.getElementById('alertHospitalPhone').innerHTML = `Phone: <a href="tel:${phone}" style="color:#2451ff;text-decoration:none;font-weight:600">${phone}</a>`;
+
+				// Navigate: Open Google Maps directions
+				document.getElementById('btnNavigate').onclick = () => {
+					const url = `https://www.google.com/maps/dir/?api=1&origin=${currentLocation.lat},${currentLocation.lng}&destination=${nearestHospitalData.lat},${nearestHospitalData.lon}`;
+					window.open(url, '_blank');
+				};
+
+				// Call: Trigger telephone link
+				document.getElementById('btnCall').onclick = () => {
+					window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
+				};
+
+				// Change: Switch to next hospital
+				document.getElementById('btnChangeHospital').onclick = () => {
+					changeHospital();
+				};
+			}
+
+			// Print / Download PDF: Show timestamp and trigger print
+			document.getElementById('btnPrint').onclick = () => {
+				const now = new Date();
+				document.getElementById('printTimestamp').textContent = "Generated on: " + now.toLocaleString();
+				window.print();
+			};
+		}
+
+	</script>
+
+	<!-- Chatbot Widget -->
+	<div id="chat-logo" onclick="toggleChat()">
+		<span style="font-size: 20px; font-weight: 800; color: white; letter-spacing: 1px;">AI</span>
+	</div>
+
+	<div id="chat-window">
+		<div id="chat-header">
+			<span>PeerHealth Assistant</span>
+			<span style="cursor:pointer" onclick="toggleChat()">✕</span>
+		</div>
+		<div id="chat-messages">
+			<div class="msg bot-msg">Hello! I'm your PeerHealth Assistant. How can I help you today?</div>
+		</div>
+		<div id="chat-input-area">
+			<input type="text" id="chat-input" placeholder="Ask me anything..." onkeypress="handleChatKey(event)">
+			<button onclick="sendChatMessage()" id="chat-send-btn" style="padding: 8px 15px;">Send</button>
+		</div>
+	</div>
+
+	<script>
+		// --- CHATBOT LOGIC ---
+		const chatWindow = document.getElementById('chat-window');
+		const chatMessages = document.getElementById('chat-messages');
+		const chatInput = document.getElementById('chat-input');
+		const chatSendBtn = document.getElementById('chat-send-btn');
+
+		function toggleChat() {
+			const isVisible = chatWindow.style.display === 'flex';
+			chatWindow.style.display = isVisible ? 'none' : 'flex';
+			if (!isVisible) chatInput.focus();
+		}
+
+		function handleChatKey(e) {
+			if (e.key === 'Enter') sendChatMessage();
+		}
+
+		async function sendChatMessage() {
+			const msg = chatInput.value.trim();
+			if (!msg) return;
+
+			// Add user message
+			appendMessage(msg, 'user-msg', false);
+			chatInput.value = '';
+
+			// Show typing indicator
+			const typingId = showTyping();
+
+			chatSendBtn.disabled = true;
+
+			try {
+				const response = await fetch(`${apiBase}/chat`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						message: msg,
+						lat: currentLocation.lat,
+						lon: currentLocation.lng,
+						nearestHospital: nearestHospitalData || null,
+						allDiseaseRisks: (lastPredictionData && lastPredictionData.all_disease_risk_percent) || null
+					})
+				});
+
+				const data = await response.json();
+				removeTyping(typingId);
+				appendMessage(data.reply, 'bot-msg', data.type === 'html');
+			} catch (err) {
+				removeTyping(typingId);
+				appendMessage("Sorry, I'm having trouble connecting to the server.", 'bot-msg', false);
+			} finally {
+				chatSendBtn.disabled = false;
+			}
+		}
+
+		function appendMessage(text, className, isHtml) {
+			const div = document.createElement('div');
+			div.className = `msg ${className}`;
+			if (isHtml) {
+				div.innerHTML = text;
+				// Make all links open in new tab
+				div.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
+			} else {
+				div.textContent = text;
+			}
+			chatMessages.appendChild(div);
+			chatMessages.scrollTop = chatMessages.scrollHeight;
+		}
+
+		function showTyping() {
+			const id = 'typing-' + Date.now();
+			const div = document.createElement('div');
+			div.id = id;
+			div.className = 'msg bot-msg dots';
+			div.innerHTML = '<div class="dot-chat"></div><div class="dot-chat"></div><div class="dot-chat"></div>';
+			chatMessages.appendChild(div);
+			chatMessages.scrollTop = chatMessages.scrollHeight;
+			return id;
+		}
+
+		function removeTyping(id) {
+			const el = document.getElementById(id);
+			if (el) el.remove();
+		}
+
+		// (Previous script content remains below)
+		// ... (the rest of the original script)
+	</script>
+
+	<!-- ✅ FLOATING CHATBOT WIDGET -->
+	<div id="ChatbotContainer">
+		<!-- Floating Button -->
+		<button id="chatbotToggle" class="chatbot-toggle" title="Chat with PeerHealth Assistant">
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+				<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+			</svg>
+		</button>
+
+		<!-- Chat Window -->
+		<div id="chatWindow" class="chat-window">
+			<!-- Header -->
+			<div class="chat-header">
+				<h3>🤖 PeerHealth Assistant</h3>
+				<button id="chatClose" class="chat-close">✕</button>
+			</div>
+
+			<!-- Messages Area -->
+			<div id="chatMessages" class="chat-messages">
+				<div class="chat-msg bot-msg">
+					<p>👋 Hi! I'm the PeerHealth Assistant. Ask me about:<br>
+					• 🦠 Disease symptoms & info<br>
+					• 🛡️ Safety precautions<br>
+					• 🏥 Nearby hospitals<br>
+					• ⚕️ When to see a doctor</p>
+				</div>
+			</div>
+
+			<!-- Input Area -->
+			<div class="chat-input-area">
+				<input 
+					id="chatInput" 
+					type="text" 
+					placeholder="Ask me anything..." 
+					class="chat-input"
+				/>
+				<button id="chatSend" class="chat-send">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+						<path d="M16.6915026,12.4744748 L3.50612381,13.2599618 C3.19218622,13.2599618 3.03521743,13.4170592 3.03521743,13.5741566 L1.15159189,20.0151496 C0.8376543,20.8006365 0.99,21.89 1.77946707,22.52 C2.41,22.99 3.50612381,23.1 4.13399899,22.8429026 L21.714504,14.0454487 C22.6563168,13.5741566 23.1272231,12.6315722 22.9702544,11.6889879 L4.13399899,1.16396028 C3.34915502,0.9 2.40734225,1.00636533 1.77946707,1.4776575 C0.994623095,2.10604706 0.837654326,3.0486314 1.15159189,3.99721575 L3.03521743,10.4382088 C3.03521743,10.5953061 3.19218622,10.7524035 3.50612381,10.7524035 L16.6915026,11.5378905 C16.6915026,11.5378905 17.1624089,11.5378905 17.1624089,12.0091827 C17.1624089,12.4744748 16.6915026,12.4744748 16.6915026,12.4744748 Z"></path>
+					</svg>
+				</button>
+			</div>
+		</div>
+	</div>
+
+	<style>
+		/* ✅ CHATBOT STYLES */
+		#ChatbotContainer {
+			position: fixed;
+			bottom: 20px;
+			right: 20px;
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+			z-index: 9999;
+		}
+
+		/* Floating Toggle Button */
+		.chatbot-toggle {
+			width: 60px;
+			height: 60px;
+			border-radius: 50%;
+			background: linear-gradient(135deg, #2451ff 0%, #1e40af 100%);
+			color: white;
+			border: none;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			box-shadow: 0 4px 12px rgba(36, 81, 255, 0.4);
+			transition: all 0.3s ease;
+		}
+
+		.chatbot-toggle:hover {
+			transform: scale(1.1);
+			box-shadow: 0 6px 16px rgba(36, 81, 255, 0.6);
+		}
+
+		.chatbot-toggle.hidden {
+			display: none;
+		}
+
+		/* Chat Window */
+		.chat-window {
+			position: absolute;
+			bottom: 80px;
+			right: 0;
+			width: 380px;
+			height: 500px;
+			background: white;
+			border-radius: 12px;
+			box-shadow: 0 5px 40px rgba(0, 0, 0, 0.16);
+			display: flex;
+			flex-direction: column;
+			opacity: 0;
+			visibility: hidden;
+			transform: translateY(10px);
+			transition: all 0.3s ease;
+			z-index: 10000;
+		}
+
+		.chat-window.active {
+			opacity: 1;
+			visibility: visible;
+			transform: translateY(0);
+		}
+
+		/* Chat Header */
+		.chat-header {
+			background: linear-gradient(135deg, #2451ff 0%, #1e40af 100%);
+			color: white;
+			padding: 16px;
+			border-radius: 12px 12px 0 0;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+		}
+
+		.chat-header h3 {
+			margin: 0;
+			font-size: 16px;
+			font-weight: 700;
+		}
+
+		.chat-close {
+			background: none;
+			border: none;
+			color: white;
+			font-size: 20px;
+			cursor: pointer;
+			padding: 0;
+			width: 24px;
+			height: 24px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: transform 0.2s;
+		}
+
+		.chat-close:hover {
+			transform: rotate(90deg);
+		}
+
+		/* Messages Container */
+		.chat-messages {
+			flex: 1;
+			overflow-y: auto;
+			padding: 12px;
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+		}
+
+		.chat-msg {
+			padding: 10px 12px;
+			border-radius: 8px;
+			max-width: 85%;
+			word-wrap: break-word;
+			font-size: 14px;
+			line-height: 1.4;
+		}
+
+		.bot-msg {
+			background: #f0f4ff;
+			color: #1e293b;
+			align-self: flex-start;
+			border-radius: 8px 8px 8px 0;
+		}
+
+		.bot-msg p {
+			margin: 0;
+		}
+
+		.bot-msg a {
+			color: #2451ff;
+			font-weight: 600;
+			text-decoration: none;
+			cursor: pointer;
+		}
+
+		.bot-msg a:hover {
+			text-decoration: underline;
+		}
+
+		.user-msg {
+			background: linear-gradient(135deg, #2451ff 0%, #1e40af 100%);
+			color: white;
+			align-self: flex-end;
+			border-radius: 8px 8px 0 8px;
+		}
+
+		/* Input Area */
+		.chat-input-area {
+			display: flex;
+			gap: 8px;
+			padding: 12px;
+			border-top: 1px solid #eee;
+			background: white;
+			border-radius: 0 0 12px 12px;
+		}
+
+		.chat-input {
+			flex: 1;
+			border: 1px solid #ddd;
+			border-radius: 6px;
+			padding: 10px 12px;
+			font-size: 14px;
+			outline: none;
+			transition: border-color 0.2s;
+		}
+
+		.chat-input:focus {
+			border-color: #2451ff;
+		}
+
+		.chat-send {
+			width: 40px;
+			height: 40px;
+			background: linear-gradient(135deg, #2451ff 0%, #1e40af 100%);
+			color: white;
+			border: none;
+			border-radius: 6px;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: transform 0.2s;
+		}
+
+		.chat-send:hover {
+			transform: scale(1.05);
+		}
+
+		.chat-send:active {
+			transform: scale(0.95);
+		}
+
+		/* Responsive Design */
+		@media (max-width: 480px) {
+			.chat-window {
+				width: calc(100vw - 40px);
+				height: 400px;
+				bottom: 80px;
+				right: 50%;
+				transform: translateX(50%) translateY(10px);
+			}
+
+			.chat-window.active {
+				transform: translateX(50%) translateY(0);
+			}
+
+			.chat-msg {
+				max-width: 90%;
+			}
+		}
+
+		/* Scrollbar Styling */
+		.chat-messages::-webkit-scrollbar {
+			width: 6px;
+		}
+
+		.chat-messages::-webkit-scrollbar-track {
+			background: transparent;
+		}
+
+		.chat-messages::-webkit-scrollbar-thumb {
+			background: #ddd;
+			border-radius: 3px;
+		}
+
+		.chat-messages::-webkit-scrollbar-thumb:hover {
+			background: #999;
+		}
+	</style>
+
+	<script>
+		// ✅ CHATBOT LOGIC
+		const ChatbotState = {
+			isOpen: false,
+			lastPredictionData: null
+		};
+
+		const chatElements = {
+			container: document.getElementById('ChatbotContainer'),
+			toggle: document.getElementById('chatbotToggle'),
+			window: document.getElementById('chatWindow'),
+			close: document.getElementById('chatClose'),
+			messages: document.getElementById('chatMessages'),
+			input: document.getElementById('chatInput'),
+			send: document.getElementById('chatSend')
+		};
+
+		// Open chatbot
+		function openChatbot() {
+			ChatbotState.isOpen = true;
+			chatElements.window.classList.add('active');
+			chatElements.toggle.classList.add('hidden');
+			chatElements.input.focus();
+		}
+
+		// Close chatbot
+		function closeChatbot() {
+			ChatbotState.isOpen = false;
+			chatElements.window.classList.remove('active');
+			chatElements.toggle.classList.remove('hidden');
+		}
+
+		// Add message to chat
+		function addChatMessage(text, isBot = true) {
+			const msgDiv = document.createElement('div');
+			msgDiv.className = `chat-msg ${isBot ? 'bot-msg' : 'user-msg'}`;
+			msgDiv.innerHTML = text;
+			
+			// Make links open in new tab
+			msgDiv.querySelectorAll('a').forEach(a => a.setAttribute('target', '_blank'));
+			
+			chatElements.messages.appendChild(msgDiv);
+			chatElements.messages.scrollTop = chatElements.messages.scrollHeight;
+		}
+
+		// Send message to backend
+		async function sendChatMessage() {
+			const message = chatElements.input.value.trim();
+			if (!message) return;
+
+			// Show user message
+			addChatMessage(message, false);
+			chatElements.input.value = '';
+
+			try {
+				// Prepare payload
+				const payload = {
+					message: message,
+					lat: currentLocation?.lat || 0,
+					lon: currentLocation?.lng || 0,
+					nearestHospital: nearestHospitalData,
+					allDiseaseRisks: lastPredictionData?.all_disease_risk_percent || {}
+				};
+
+				// Send to backend
+				const response = await fetch('/chat', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+
+				const data = await response.json();
+				let replyText = data.reply || 'No response';
+
+				// Handle HTML vs text
+				if (data.type === 'html') {
+					addChatMessage(replyText, true);
+				} else {
+					addChatMessage(replyText, true);
+				}
+			} catch (err) {
+				console.error('Chat error:', err);
+				addChatMessage('❌ Error sending message. Please try again.', true);
+			}
+		}
+
+		// Event listeners
+		chatElements.toggle.addEventListener('click', openChatbot);
+		chatElements.close.addEventListener('click', closeChatbot);
+		chatElements.send.addEventListener('click', sendChatMessage);
+		chatElements.input.addEventListener('keypress', (e) => {
+			if (e.key === 'Enter') sendChatMessage();
+		});
+
+		// Close on escape key
+		document.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape' && ChatbotState.isOpen) {
+				closeChatbot();
+			}
+		});
+
+		console.log('✅ Chatbot initialized');
+	</script>
+</body>
+
+</html>

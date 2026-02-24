@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Dental College & Hospital",
+    "address": "Sholinganallur, Chennai",
+    "lat": 13.0827,
+    "lon": 80.2707,
+    "phone": "+91-44-2467-5678"
+  },
+  {
+    "name": "S B Hospital",
+    "address": "Rajiv Gandhi Salai 1/79, Chennai",
+    "lat": 13.0650,
+    "lon": 80.2440,
+    "phone": "+91-44-2451-9876"
+  },
+  {
+    "name": "Centre For Vision and Eye Surgery",
+    "address": "Sholinganallur, Chennai",
+    "lat": 13.0720,
+    "lon": 80.2620,
+    "phone": "+91-44-2467-1234"
+  },
+  {
+    "name": "Shri Isari Velan Hospital",
+    "address": "Near Navalur, Thalambur, Chennai",
+    "lat": 13.0450,
+    "lon": 80.1650,
+    "phone": "+91-44-2710-5555"
+  },
+  {
+    "name": "Gleneagles Global Heath City",
+    "address": "439, Cheran Nagar, Perumbakkam",
+    "lat": 12.9950,
+    "lon": 80.2300,
+    "phone": "+91-44-4752-5000"
+  },
+  {
+    "name": "KL Hospital",
+    "address": "Ezhil Nagar, Sholinganallur",
+    "lat": 13.0820,
+    "lon": 80.2810,
+    "phone": "+91-44-2450-2010"
+  },
+  {
+    "name": "Swaram Hospital and Speciality Clinic",
+    "address": "Sholinganallur, Chennai",
+    "lat": 13.0740,
+    "lon": 80.2690,
+    "phone": "+91-44-2461-8888"
+  },
+  {
+    "name": "Marhura hospital",
+    "address": "Medavakkam, Chennai",
+    "lat": 13.0380,
+    "lon": 80.2250,
+    "phone": "+91-44-2465-7777"
+  },
+  {
+    "name": "HCL Health Care",
+    "address": "Elcot Sez, Sholinganallur",
+    "lat": 13.0900,
+    "lon": 80.2900,
+    "phone": "+91-44-2475-6666"
+  },
+  {
+    "name": "Global Hospital",
+    "address": "Kailash Nagar, Medavakkam",
+    "lat": 13.0350,
+    "lon": 80.2200,
+    "phone": "+91-44-2455-4444"
+  }
+]

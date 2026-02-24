@@ -1,0 +1,17 @@
+<svg width="320" height="180" viewBox="0 0 320 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="320" height="180" rx="24" fill="#0b0f19"/>
+  <g id="handshake">
+    <g id="left-hand">
+      <path d="M60 120 Q80 110 100 120 Q110 130 120 120 Q130 110 140 120 Q150 130 160 120" stroke="#f5c16c" stroke-width="12" fill="none"/>
+      <ellipse cx="60" cy="120" rx="16" ry="24" fill="#f5c16c"/>
+    </g>
+    <g id="right-hand">
+      <path d="M260 120 Q240 110 220 120 Q210 130 200 120 Q190 110 180 120 Q170 130 160 120" stroke="#f5c16c" stroke-width="12" fill="none"/>
+      <ellipse cx="260" cy="120" rx="16" ry="24" fill="#f5c16c"/>
+    </g>
+    <g id="handshake-center">
+      <ellipse cx="160" cy="120" rx="24" ry="16" fill="#f5c16c"/>
+      <rect x="136" y="112" width="48" height="16" rx="8" fill="#e6a04b"/>
+    </g>
+  </g>
+</svg>
